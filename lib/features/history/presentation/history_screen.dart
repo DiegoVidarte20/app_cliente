@@ -1,0 +1,339 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
+import '../../../core/utils/format.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_chip.dart';
+import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/app_link.dart';
+import '../../../core/widgets/app_snack.dart';
+import '../../../core/widgets/rating_text.dart';
+import '../../orders/domain/order.dart';
+import '../../orders/domain/wallet.dart';
+import '../../orders/presentation/orders_providers.dart';
+import '../../request/domain/service_category.dart';
+import 'history_providers.dart';
+
+/// Figma: 20 · Mis gastos (Historial)
+class HistoryScreen extends ConsumerStatefulWidget {
+  const HistoryScreen({super.key});
+
+  @override
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  /// Null: todos.
+  ServiceCategory? _category;
+
+  @override
+  Widget build(BuildContext context) {
+    final paid = ref.watch(paidOrdersProvider);
+    final categories = {for (final o in paid) o.category};
+    final shown = paid
+        .where((o) => _category == null || o.category == _category)
+        .toList();
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            const AppHeader(title: 'Historial'),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    _WalletCard(
+                      wallet: ref.watch(walletProvider),
+                      last: paid.firstOrNull,
+                    ),
+                    _Totals(ref.watch(spendingProvider)),
+                    Text(
+                      'El 1 % de cada boleta electrónica con tu DNI (hasta '
+                      'S/ 700 por boleta) va a tu fondo de pensiones por la '
+                      'Ley 32123: lo aporta el Estado, no sale de tu pago. '
+                      'Todos los técnicos de CHAMBA emiten boletas '
+                      'electrónicas (Nuevo RUS), así que cada servicio suma.',
+                      style: AppText.note,
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          for (final category in [null, ...categories])
+                            AppChip(
+                              category?.label ?? 'Todos',
+                              selected: category == _category,
+                              onTap: () => setState(() => _category = category),
+                            ),
+                        ],
+                      ),
+                    ),
+                    for (final (i, order) in shown.indexed) ...[
+                      if (i == 0 || !_sameMonth(order, shown[i - 1]))
+                        Text(
+                          formatMonth(order.closedAt!).toUpperCase(),
+                          style: AppText.overline(),
+                        ),
+                      _PaidCard(order),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static bool _sameMonth(Order a, Order b) =>
+      a.closedAt!.month == b.closedAt!.month &&
+      a.closedAt!.year == b.closedAt!.year;
+}
+
+class _WalletCard extends StatelessWidget {
+  const _WalletCard({required this.wallet, required this.last});
+
+  final Wallet wallet;
+  final Order? last;
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppText.caption.copyWith(
+      fontSize: 11.5,
+      color: AppColors.onBrandSoft,
+    );
+    final now = DateTime.now();
+    final credits = wallet.creditsAt(now);
+    final cashback = last?.breakdown().cashback;
+
+    return AppCard(
+      color: AppColors.brand,
+      borderColor: AppColors.brand,
+      spacing: 4,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'BILLETERA CHAMBA',
+                style: soft.copyWith(letterSpacing: 0.6),
+              ),
+            ),
+            // Cada abono vence por su lado: se avisa del más próximo.
+            if (credits.firstOrNull case final next?)
+              Text(
+                credits.length == 1
+                    ? 'caduca ${formatDay(next.expiresAt)}'
+                    : '${formatMoney(next.amount)} caducan '
+                          '${formatDay(next.expiresAt)}',
+                style: soft,
+              ),
+          ],
+        ),
+        Text(
+          formatMoney(wallet.balanceAt(now)),
+          style: AppText.title(32, color: AppColors.onBrand),
+        ),
+        Text(
+          [
+            'Se usa en la tarifa CHAMBA',
+            if (cashback != null)
+              'ganaste ${formatMoney(cashback)} en tu último servicio',
+          ].join(' · '),
+          style: AppText.note.copyWith(color: AppColors.onBrandSoft),
+        ),
+      ],
+    );
+  }
+}
+
+class _Totals extends StatelessWidget {
+  const _Totals(this.spending);
+
+  final Spending spending;
+
+  static String _services(int n) => n == 1 ? '1 servicio' : '$n servicios';
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          _box(
+            'Este mes',
+            formatSoles(spending.month),
+            _services(spending.monthCount),
+          ),
+          _box(
+            'Este año',
+            formatSoles(spending.year),
+            _services(spending.yearCount),
+          ),
+          _box(
+            'A tu pensión',
+            formatMoney(spending.pension),
+            'este año',
+            highlight: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _box(
+    String label,
+    String value,
+    String detail, {
+    bool highlight = false,
+  }) {
+    final soft = AppText.caption.copyWith(
+      fontSize: 11,
+      color: highlight ? AppColors.success : AppColors.textSecondary,
+    );
+
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+        decoration: BoxDecoration(
+          color: highlight ? AppColors.successSoft : AppColors.card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: highlight ? AppColors.success : AppColors.border,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(label, style: soft),
+            Text(
+              value,
+              style: AppText.title(
+                16,
+                color: highlight ? AppColors.success : AppColors.text,
+              ),
+            ),
+            Text(detail, style: soft.copyWith(fontSize: 10.5)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PaidCard extends StatelessWidget {
+  const _PaidCard(this.order);
+
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final offer = order.chosen!;
+    final receipts = order.breakdown();
+    final wallet = order.price - order.paid!;
+    final meta = [
+      offer.technician.name,
+      formatDay(order.closedAt!),
+      ?order.paymentLabel,
+    ].join(' · ');
+
+    return AppCard(
+      spacing: 8,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    order.title,
+                    style: AppText.body(
+                      14,
+                      weight: FontWeight.w700,
+                      height: 1.4,
+                    ),
+                  ),
+                  if (order.stars case final stars?)
+                    RatingText(
+                      '$stars',
+                      before: '$meta · ',
+                      style: AppText.note,
+                    )
+                  else
+                    Text(meta, style: AppText.note),
+                ],
+              ),
+            ),
+            Text(formatMoney(order.paid!), style: AppText.title(15)),
+          ],
+        ),
+        if (wallet > 0)
+          Text(
+            'Usaste ${formatMoney(wallet)} de tu billetera',
+            style: AppText.note.copyWith(color: AppColors.success),
+          ),
+        _Receipt('Boleta técnico', receipts.labor),
+        _Receipt('Boleta CHAMBA', receipts.fee),
+      ],
+    );
+  }
+}
+
+class _Receipt extends StatelessWidget {
+  const _Receipt(this.label, this.amount);
+
+  final String label;
+  final int amount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.soft,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          const AppIcon(
+            AppIcons.documento,
+            size: 16,
+            color: AppColors.textSecondary,
+          ),
+          Expanded(
+            child: Text(
+              '$label · ${formatMoney(amount)}',
+              style: AppText.body(12.5, weight: FontWeight.w600),
+            ),
+          ),
+          AppLink(
+            'PDF',
+            size: 12,
+            // TODO: abrir la boleta cuando la API entregue el archivo.
+            onTap: () => showAppSnack(
+              context,
+              'Las boletas en PDF estarán listas pronto',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
