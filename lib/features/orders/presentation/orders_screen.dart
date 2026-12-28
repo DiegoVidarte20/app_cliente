@@ -252,6 +252,11 @@ class _DoneCard extends StatelessWidget {
                 style: AppText.caption,
               ),
             ),
+            if (order.canRate)
+              AppLink(
+                'Calificar',
+                onTap: () => context.push(AppRoutes.rating(order.id)),
+              ),
             AppLink(
               'Repetir',
               onTap: () => context.push(

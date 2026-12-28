@@ -1,3 +1,4 @@
+import '../../profile/domain/address.dart';
 import '../../request/domain/request_draft.dart';
 import '../../request/domain/service_category.dart';
 import 'payment.dart';
@@ -129,6 +130,7 @@ class Order {
     required this.category,
     required this.title,
     required this.createdAt,
+    required this.address,
     this.detail = '',
     this.photos = const [],
     this.slot,
@@ -158,6 +160,9 @@ class Order {
   final ServiceCategory category;
   final String title;
   final DateTime createdAt;
+
+  /// Dónde es el servicio. Al técnico se le muestra recién al elegirlo.
+  final Address address;
   final String detail;
   final List<RequestPhoto> photos;
 
@@ -217,6 +222,9 @@ class Order {
       stage == OrderStage.cancelled &&
       stageTimes.containsKey(OrderStage.onTheWay);
 
+  /// Pagada y sin calificar todavía.
+  bool get canRate => stage == OrderStage.closed && stars == null;
+
   DateTime get offersCloseAt => createdAt.add(offersWindow);
 
   Technician? technicianOf(String id) =>
@@ -267,6 +275,7 @@ class Order {
     category: category,
     title: title,
     createdAt: createdAt,
+    address: address,
     detail: detail ?? this.detail,
     photos: photos ?? this.photos,
     slot: slot == null ? this.slot : slot(),

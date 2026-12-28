@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/clock.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/presentation/orders_providers.dart';
 
@@ -22,21 +23,20 @@ typedef Spending = ({
   int pension,
 });
 
-/// Servicios anteriores que no salen en la lista de ejemplo. Con ellos el año
+/// Servicios de 2026 que no salen en la lista de ejemplo. Con ellos el año
 /// da lo mismo que en el Figma: S/ 1 180, 9 servicios y S/ 2.78 de pensión.
-const _earlier = (total: 94695, count: 7, pension: 45);
+const _earlier = (year: 2026, total: 94695, count: 7, pension: 45);
 
 final spendingProvider = Provider<Spending>((ref) {
-  final now = DateTime.now();
+  final now = ref.watch(clockProvider)();
   // Directo de [ordersProvider], por lo mismo que en `featuredOrderProvider`.
   final year = _paid(
     ref.watch(ordersProvider),
   ).where((o) => o.closedAt!.year == now.year).toList();
   final month = year.where((o) => o.closedAt!.month == now.month).toList();
-  // Los de ejemplo son de 2026.
-  final earlier = now.year == 2026
+  final earlier = now.year == _earlier.year
       ? _earlier
-      : (total: 0, count: 0, pension: 0);
+      : (year: now.year, total: 0, count: 0, pension: 0);
 
   int total(List<Order> orders) => orders.fold(0, (sum, o) => sum + o.paid!);
 

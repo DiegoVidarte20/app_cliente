@@ -10,7 +10,9 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_chip.dart';
 import '../../../core/widgets/app_header.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_tag.dart';
+import '../../../core/widgets/icon_note.dart';
 import '../../../core/widgets/initials_avatar.dart';
 import '../../../core/widgets/rating_text.dart';
 import '../domain/order.dart';
@@ -95,12 +97,18 @@ class _TechnicianScreenState extends ConsumerState<TechnicianScreen> {
             if (widget.order.stage == OrderStage.offers)
               AppBottomAction(
                 children: [
+                  if (widget.offer.outdated)
+                    IconNote(
+                      '${t.firstName} está revisando tu cambio. Podrás '
+                      'elegirlo cuando confirme su precio.',
+                      icon: AppIcons.clock,
+                    ),
                   if (widget.offer.advance > 0) AdvanceNote(widget.offer),
                   AppButton(
                     label:
                         'Elegir a ${t.firstName} por '
                         '${formatMoney(widget.offer.price)}',
-                    onPressed: _choose,
+                    onPressed: widget.offer.outdated ? null : _choose,
                   ),
                 ],
               ),

@@ -13,6 +13,7 @@ import '../../features/orders/domain/order.dart';
 import '../../features/orders/presentation/chat_screen.dart';
 import '../../features/orders/presentation/dispute_screen.dart';
 import '../../features/orders/presentation/offers_screen.dart';
+import '../../features/orders/presentation/orders_providers.dart';
 import '../../features/orders/presentation/orders_screen.dart';
 import '../../features/orders/presentation/payment_screen.dart';
 import '../../features/orders/presentation/questions_screen.dart';
@@ -32,8 +33,35 @@ import 'app_routes.dart';
 import 'app_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  /// Ruta de una solicitud: la busca por el ":id" y se la pasa a la pantalla.
+  /// Si [when] no se cumple, esa pantalla no aplica y va a Mis solicitudes.
+  GoRoute order(
+    String path,
+    Widget Function(Order order, GoRouterState state) screen, {
+    required bool Function(Order order, GoRouterState state) when,
+  }) => GoRoute(
+    path: path,
+    redirect: (context, state) {
+      final order = ref
+          .read(ordersProvider)
+          .where((o) => o.id == state.pathParameters['id'])
+          .firstOrNull;
+      // Si no existe, OrderScope lo avisa.
+      return order == null || when(order, state) ? null : AppRoutes.requests;
+    },
+    builder: (context, state) => OrderScope(
+      id: state.pathParameters['id']!,
+      builder: (order) => screen(order, state),
+    ),
+  );
+
   final router = GoRouter(
     initialLocation: AppRoutes.login,
+    redirect: (context, state) =>
+        ref.read(sessionProvider) ||
+            state.matchedLocation.startsWith(AppRoutes.login)
+        ? null
+        : AppRoutes.login,
     routes: [
       GoRoute(
         path: AppRoutes.login,
@@ -79,9 +107,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: AppRoutes.requests,
                 builder: (context, state) => const OrdersScreen(),
                 routes: [
-                  _order(':id/ofertas', (o, _) => OffersScreen(order: o)),
-                  _order(':id/servicio', (o, _) => ServiceScreen(order: o)),
-                  _order(':id/chat', (o, _) => ChatScreen(order: o)),
+                  order(
+                    ':id/ofertas',
+                    (o, _) => OffersScreen(order: o),
+                    when: (o, _) => o.stage == OrderStage.offers,
+                  ),
+                  order(
+                    ':id/servicio',
+                    (o, _) => ServiceScreen(order: o),
+                    when: (o, _) =>
+                        o.stage == OrderStage.searching || o.chosen != null,
+                  ),
+                  order(
+                    ':id/chat',
+                    (o, _) => ChatScreen(order: o),
+                    when: (o, _) => o.chosen != null,
+                  ),
                 ],
               ),
             ],
@@ -104,34 +145,46 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      _order(
+      order(
         '/solicitud/:id/actualizar',
         (o, _) => UpdateRequestScreen(order: o),
+        when: (o, _) => o.stage == OrderStage.offers,
       ),
-      _order(
+      order(
         '/solicitud/:id/preguntas',
         (o, state) => QuestionsScreen(
           order: o,
           technicianId: state.uri.queryParameters['tecnico'],
         ),
+        when: (o, _) =>
+            o.stage == OrderStage.offers && o.questions.isNotEmpty,
       ),
-      _order(
+      order(
         '/solicitud/:id/tecnico/:tecnico',
         (o, state) => TechnicianScreen(
           order: o,
           offer: o.offerOf(state.pathParameters['tecnico']!)!,
         ),
+        when: (o, state) => o.offerOf(state.pathParameters['tecnico']!) != null,
       ),
-      _order('/solicitud/:id/pago', (o, _) => PaymentScreen(order: o)),
-      _order(
+      order(
+        '/solicitud/:id/pago',
+        (o, _) => PaymentScreen(order: o),
+        when: (o, _) => o.stage == OrderStage.finished,
+      ),
+      order(
         '/solicitud/:id/calificar',
         (o, state) => RatingScreen(
           order: o,
-          cashback:
-              int.tryParse(state.uri.queryParameters['ganado'] ?? '') ?? 0,
+          cashback: int.tryParse(state.uri.queryParameters['ganado'] ?? ''),
         ),
+        when: (o, _) => o.canRate,
       ),
-      _order('/solicitud/:id/disputa', (o, _) => DisputeScreen(order: o)),
+      order(
+        '/solicitud/:id/disputa',
+        (o, _) => DisputeScreen(order: o),
+        when: (o, _) => o.stage == OrderStage.finished,
+      ),
       GoRoute(
         path: AppRoutes.editProfile,
         builder: (context, state) => const EditProfileScreen(),
@@ -162,15 +215,3 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
 Assistant? _assistant(GoRouterState state) =>
     Assistant.values.asNameMap()[state.pathParameters['id']];
-
-/// Ruta de una solicitud: la busca por el ":id" y se la pasa a la pantalla.
-GoRoute _order(
-  String path,
-  Widget Function(Order order, GoRouterState state) screen,
-) => GoRoute(
-  path: path,
-  builder: (context, state) => OrderScope(
-    id: state.pathParameters['id']!,
-    builder: (order) => screen(order, state),
-  ),
-);

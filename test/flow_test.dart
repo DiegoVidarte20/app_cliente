@@ -36,6 +36,8 @@ Future<void> _wait(WidgetTester tester, int seconds) async {
 /// Reserva la oferta de Rosita y la deja buscando técnico.
 Future<void> _reserve(WidgetTester tester) async {
   await tapText(tester, 'Reservar');
+  await tester.ensureVisible(find.text('Reservar').last);
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Reservar').last);
   // Sin pumpAndSettle: esperaría a que el técnico acepte.
   await tester.pump();

@@ -7,10 +7,13 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_error_text.dart';
 import '../../../core/widgets/app_sheet.dart';
+import '../../../core/widgets/app_snack.dart';
 import '../../../core/widgets/icon_note.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/order.dart';
+import '../domain/order_exception.dart';
 import 'orders_providers.dart';
 
 /// Elige al técnico y abre el servicio. Si pasa de S/ 300, primero cobra el
@@ -25,10 +28,16 @@ Future<void> chooseOffer(
     final paid = await showAppSheet<bool>(
       context,
       (context) => _AdvanceSheet(order: order, offer: offer),
+      draggable: false,
     );
     if (paid != true || !context.mounted) return;
   } else {
-    await ref.read(ordersProvider.notifier).choose(order.id, offer);
+    try {
+      await ref.read(ordersProvider.notifier).choose(order.id, offer);
+    } on Exception catch (e) {
+      if (context.mounted) showAppSnack(context, orderErrorText(e));
+      return;
+    }
     if (!context.mounted) return;
   }
   context.go(AppRoutes.service(order.id));
@@ -47,13 +56,26 @@ class _AdvanceSheet extends ConsumerStatefulWidget {
 
 class _AdvanceSheetState extends ConsumerState<_AdvanceSheet> {
   bool _paying = false;
+  String? _error;
 
   Future<void> _pay() async {
     if (_paying) return;
-    setState(() => _paying = true);
-    await ref
-        .read(ordersProvider.notifier)
-        .choose(widget.order.id, widget.offer);
+    setState(() {
+      _paying = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(ordersProvider.notifier)
+          .choose(widget.order.id, widget.offer);
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _paying = false;
+        _error = orderErrorText(e);
+      });
+      return;
+    }
     if (mounted) Navigator.pop(context, true);
   }
 
@@ -96,6 +118,7 @@ class _AdvanceSheetState extends ConsumerState<_AdvanceSheet> {
             'cambiarlo en Perfil, Métodos de pago.',
           ),
           const SizedBox(height: 4),
+          if (_error case final error?) AppErrorText(error),
           AppButton(
             label: 'Pagar $advance y elegir',
             loading: _paying,

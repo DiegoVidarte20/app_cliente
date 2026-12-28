@@ -10,6 +10,7 @@ import '../../../core/utils/format.dart';
 import '../../../core/widgets/app_bottom_action.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_error_text.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_list.dart';
@@ -20,6 +21,7 @@ import '../../profile/domain/saved_card.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../data/mock_orders.dart';
 import '../domain/order.dart';
+import '../domain/order_exception.dart';
 import '../domain/payment.dart';
 import 'orders_providers.dart';
 import 'widgets/before_after.dart';
@@ -41,6 +43,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       ref.read(profileProvider).defaultCard?.id ??
       ref.read(profileProvider).cards.firstOrNull?.id;
   bool _paying = false;
+  String? _error;
 
   // Se calcula una vez: pagar mueve la billetera y no debe cambiar el total.
   late final _payment = widget.order.breakdown(
@@ -58,14 +61,30 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
   Future<void> _pay() async {
     if (_paying) return;
-    setState(() => _paying = true);
-    await ref
-        .read(ordersProvider.notifier)
-        .pay(widget.order.id, _method, _payment);
+    setState(() {
+      _paying = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(ordersProvider.notifier)
+          .pay(widget.order.id, _method, _payment);
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _paying = false;
+        _error = orderErrorText(e);
+      });
+      return;
+    }
     if (!mounted) return;
     context.pushReplacement(
       AppRoutes.rating(widget.order.id, cashback: _payment.cashback),
     );
+  }
+
+  void _back() {
+    if (!_paying) context.pop();
   }
 
   @override
@@ -74,94 +93,102 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     final cards = ref.watch(profileProvider).cards;
     final card = cards.where((c) => c.id == _cardId).firstOrNull;
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            AppHeader(
-              title: '${widget.order.chosen!.technician.firstName} terminó',
-              subtitle: 'Revisa y paga',
-              onBack: context.pop,
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    const BeforeAfter(),
-                    _summary(),
-                    Text(
-                      'Paga con',
-                      style: AppText.body(14, weight: FontWeight.w700),
-                    ),
-                    AppSegmented<PaymentMethod>(
-                      height: 42,
-                      selected: _method,
-                      onSelected: (m) {
-                        if (!_paying) setState(() => _method = m);
-                      },
-                      segments: const [
-                        (
-                          value: PaymentMethod.yape,
-                          label: 'Yape',
-                          icon: AppIcons.celular,
-                          color: AppColors.yape,
-                        ),
-                        (
-                          value: PaymentMethod.plin,
-                          label: 'Plin',
-                          icon: AppIcons.qr,
-                          color: AppColors.plin,
-                        ),
-                        (
-                          value: PaymentMethod.card,
-                          label: 'Tarjeta',
-                          icon: AppIcons.tarjeta,
-                          color: null,
-                        ),
-                      ],
-                    ),
-                    if (_byCard) ...[
-                      _Cards(
-                        cards: cards,
-                        selectedId: _cardId,
-                        onSelected: (id) => setState(() => _cardId = id),
-                        onAdd: _addCard,
+    return PopScope(
+      canPop: !_paying,
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              AppHeader(
+                title: '${widget.order.chosen!.technician.firstName} terminó',
+                subtitle: 'Revisa y paga',
+                onBack: _back,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      const BeforeAfter(),
+                      _summary(),
+                      Text(
+                        'Paga con',
+                        style: AppText.body(14, weight: FontWeight.w700),
                       ),
-                      const _CenteredNote(
-                        AppIcons.candado,
-                        'Se cobra recién al tocar "Pagar"',
+                      AppSegmented<PaymentMethod>(
+                        height: 42,
+                        selected: _method,
+                        onSelected: (m) {
+                          if (!_paying) setState(() => _method = m);
+                        },
+                        segments: const [
+                          (
+                            value: PaymentMethod.yape,
+                            label: 'Yape',
+                            icon: AppIcons.celular,
+                            color: AppColors.yape,
+                          ),
+                          (
+                            value: PaymentMethod.plin,
+                            label: 'Plin',
+                            icon: AppIcons.qr,
+                            color: AppColors.plin,
+                          ),
+                          (
+                            value: PaymentMethod.card,
+                            label: 'Tarjeta',
+                            icon: AppIcons.tarjeta,
+                            color: null,
+                          ),
+                        ],
                       ),
-                    ] else
-                      _QrCard(method: _method),
-                  ],
+                      if (_byCard) ...[
+                        _Cards(
+                          cards: cards,
+                          selectedId: _cardId,
+                          onSelected: (id) {
+                            if (!_paying) setState(() => _cardId = id);
+                          },
+                          onAdd: () {
+                            if (!_paying) _addCard();
+                          },
+                        ),
+                        const _CenteredNote(
+                          AppIcons.candado,
+                          'Se cobra recién al tocar "Pagar"',
+                        ),
+                      ] else
+                        _QrCard(method: _method),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            AppBottomAction(
-              children: [
-                AppButton(
-                  label: _byCard
-                      ? 'Pagar $total con ${card?.brand ?? 'tarjeta'}'
-                      : 'Ya pagué $total',
-                  icon: _byCard ? AppIcons.candado : null,
-                  loading: _paying,
-                  onPressed: _byCard && card == null ? null : _pay,
-                ),
-                AppButton(
-                  label: 'Algo no está bien, abrir disputa',
-                  style: AppButtonStyle.ghost,
-                  small: true,
-                  onPressed: _paying
-                      ? null
-                      : () => context.push(AppRoutes.dispute(widget.order.id)),
-                ),
-              ],
-            ),
-          ],
+              AppBottomAction(
+                children: [
+                  if (_error case final error?) AppErrorText(error),
+                  AppButton(
+                    label: _byCard
+                        ? 'Pagar $total con ${card?.brand ?? 'tarjeta'}'
+                        : 'Ya pagué $total',
+                    icon: _byCard ? AppIcons.candado : null,
+                    loading: _paying,
+                    onPressed: _byCard && card == null ? null : _pay,
+                  ),
+                  AppButton(
+                    label: 'Algo no está bien, abrir disputa',
+                    style: AppButtonStyle.ghost,
+                    small: true,
+                    onPressed: _paying
+                        ? null
+                        : () => context.push(AppRoutes.dispute(widget.order.id)),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

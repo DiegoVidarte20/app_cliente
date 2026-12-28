@@ -103,10 +103,24 @@ class _Tab extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  AppIcon(icon, size: 22, color: color),
+                  // La pastilla lima marca en qué pestaña estás.
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    width: 56,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? AppColors.lime
+                          : AppColors.lime.withValues(alpha: 0),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: AppIcon(icon, size: 22, color: color),
+                  ),
                   if (badge > 0)
                     Positioned(
-                      left: 16,
+                      left: 33,
                       top: -3,
                       child: Semantics(
                         label: '$badge en curso',

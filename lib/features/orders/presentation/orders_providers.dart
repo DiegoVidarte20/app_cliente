@@ -2,14 +2,17 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/clock.dart';
 import '../../../core/utils/format.dart';
 import '../../home/domain/home_models.dart';
 import '../../home/presentation/notifications_providers.dart';
+import '../../profile/domain/address.dart';
 import '../../request/domain/request_draft.dart';
 import '../../request/domain/service_category.dart';
 import '../data/mock_market.dart';
 import '../data/mock_orders.dart';
 import '../domain/order.dart';
+import '../domain/order_exception.dart';
 import '../domain/payment.dart';
 import '../domain/wallet.dart';
 
@@ -39,6 +42,13 @@ final walletBalanceProvider = Provider<int>(
   (ref) => ref.watch(walletProvider).balanceAt(DateTime.now()),
 );
 
+/// Para probar errores: adelanto, pago, calificación y disputa fallan la primera
+/// vez y funcionan al reintentar. Se activa con
+/// `flutter run --dart-define=SIMULAR_FALLA=true`.
+final simulateFailuresProvider = Provider<bool>(
+  (ref) => const bool.fromEnvironment('SIMULAR_FALLA'),
+);
+
 class WalletNotifier extends Notifier<Wallet> {
   @override
   Wallet build() => mockWallet();
@@ -53,6 +63,7 @@ class WalletNotifier extends Notifier<Wallet> {
 /// la API real; las pantallas no cambian.
 class OrdersNotifier extends Notifier<List<Order>> {
   final _timers = <Timer>{};
+  final _failed = <String>{};
 
   @override
   List<Order> build() {
@@ -63,6 +74,29 @@ class OrdersNotifier extends Notifier<List<Order>> {
       _timers.clear();
     });
     return mockOrders();
+  }
+
+  /// Espera simulada del servidor.
+  Future<void> _request(String operation) async {
+    final fails =
+        ref.read(simulateFailuresProvider) && _failed.add(operation);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (fails) {
+      throw const OrderException(
+        'No se pudo conectar. Revisa tu internet e inténtalo de nuevo.',
+      );
+    }
+  }
+
+  /// La solicitud como está ahora, no como la tenía la pantalla.
+  Order _current(String id, OrderStage stage) {
+    final order = state.where((o) => o.id == id).firstOrNull;
+    if (order == null || order.stage != stage) {
+      throw const OrderException(
+        'Esta solicitud cambió. Vuelve a abrirla para ver cómo está.',
+      );
+    }
+    return order;
   }
 
   /// Respuesta simulada de un técnico, si la solicitud sigue en [stage].
@@ -116,6 +150,7 @@ class OrdersNotifier extends Notifier<List<Order>> {
         category: draft.category!,
         title: draft.title,
         createdAt: now,
+        address: draft.address!,
         detail: draft.detail,
         photos: draft.photos,
         slot: draft.scheduled ? draft.slot : null,
@@ -186,6 +221,7 @@ class OrdersNotifier extends Notifier<List<Order>> {
     required String title,
     required FixedPrice fixedPrice,
     required VisitSlot slot,
+    required Address address,
   }) {
     final now = DateTime.now();
     final id = '${now.microsecondsSinceEpoch}';
@@ -195,6 +231,7 @@ class OrdersNotifier extends Notifier<List<Order>> {
         category: category,
         title: title,
         createdAt: now,
+        address: address,
         slot: slot,
         stage: OrderStage.searching,
         fixedPrice: fixedPrice,
@@ -303,13 +340,36 @@ class OrdersNotifier extends Notifier<List<Order>> {
     );
   }
 
-  /// Elegir técnico cobra el adelanto, si le toca.
-  Future<void> choose(String id, Offer offer) async {
+  /// Elegir técnico cobra el adelanto, si le toca. [shown] es la oferta que vio
+  /// el cliente: si ya no es la misma, no se elige ni se cobra.
+  Future<void> choose(String id, Offer shown) async {
+    var offer = _confirmed(id, shown);
     if (offer.advance > 0) {
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      await _request('adelanto');
+      // Pudo cambiar mientras se esperaba.
+      offer = _confirmed(id, shown);
     }
     _edit(id, (o) => o.copyWith(advance: offer.advance));
     _assign(id, offer);
+  }
+
+  Offer _confirmed(String id, Offer shown) {
+    final name = shown.technician.firstName;
+    final offer = _current(
+      id,
+      OrderStage.offers,
+    ).offerOf(shown.technician.id);
+    if (offer == null) throw OrderException('$name retiró su oferta.');
+    if (offer.outdated) {
+      throw OrderException('$name todavía está revisando tu cambio.');
+    }
+    if (offer.price != shown.price) {
+      throw OrderException(
+        '$name cambió su precio a ${formatMoney(offer.price)}. Revísalo antes '
+        'de elegir.',
+      );
+    }
+    return offer;
   }
 
   /// Si es para ahora, el técnico sale de una vez; si no, espera al día.
@@ -405,14 +465,16 @@ class OrdersNotifier extends Notifier<List<Order>> {
     PaymentMethod method,
     PaymentBreakdown payment,
   ) async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    _current(id, OrderStage.finished);
+    await _request('pago');
+    _current(id, OrderStage.finished);
     _edit(
       id,
       (o) => o.copyWith(
         stage: OrderStage.closed,
         paid: payment.paid,
         paymentLabel: method.label,
-        closedAt: DateTime.now(),
+        closedAt: ref.read(clockProvider)(),
       ),
     );
     ref.read(walletProvider.notifier).settle(payment);
@@ -425,7 +487,8 @@ class OrdersNotifier extends Notifier<List<Order>> {
     required String comment,
     required bool sharePhotos,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    _current(id, OrderStage.closed);
+    await _request('calificación');
     _edit(id, (o) => o.copyWith(stars: stars));
   }
 
@@ -435,12 +498,17 @@ class OrdersNotifier extends Notifier<List<Order>> {
     required String detail,
     required List<RequestPhoto> photos,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    _current(id, OrderStage.finished);
+    await _request('disputa');
+    _current(id, OrderStage.finished);
     _edit(id, (o) => o.copyWith(stage: OrderStage.disputed));
   }
 
   void cancel(String id) => _edit(
     id,
-    (o) => o.copyWith(stage: OrderStage.cancelled, closedAt: DateTime.now()),
+    (o) => o.copyWith(
+      stage: OrderStage.cancelled,
+      closedAt: ref.read(clockProvider)(),
+    ),
   );
 }

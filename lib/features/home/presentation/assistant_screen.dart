@@ -13,7 +13,9 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/assistant_avatar.dart';
 import '../../../core/widgets/icon_note.dart';
 import '../../orders/presentation/orders_providers.dart';
+import '../../profile/domain/address.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../profile/presentation/widgets/profile_sheets.dart';
 import '../../request/domain/request_draft.dart';
 import '../../request/presentation/widgets/request_sheets.dart';
 import '../domain/home_models.dart';
@@ -31,10 +33,16 @@ class AssistantScreen extends ConsumerStatefulWidget {
 
 class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   VisitSlot _slot = VisitSlot.next();
+  late Address _address = ref.read(profileProvider).mainAddress;
 
   Future<void> _pickSlot() async {
     final slot = await showVisitSlotSheet(context, initial: _slot);
     if (slot != null && mounted) setState(() => _slot = slot);
+  }
+
+  Future<void> _pickAddress() async {
+    final address = await showAddressPicker(context, selectedId: _address.id);
+    if (address != null && mounted) setState(() => _address = address);
   }
 
   void _reserve(AssistantOffer offer) {
@@ -49,6 +57,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
             labor: offer.labor,
           ),
           slot: _slot,
+          address: _address,
         );
     context.go(AppRoutes.service(id));
   }
@@ -80,9 +89,14 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       _Offer(
                         offer: offer,
                         slot: _slot,
+                        address: _address,
                         onReserve: () => _reserve(offer),
                       ),
-                      _QuickReplies(offer: offer, onOtherDate: _pickSlot),
+                      _QuickReplies(
+                        offer: offer,
+                        onOtherDate: _pickSlot,
+                        onOtherAddress: _pickAddress,
+                      ),
                     ] else
                       _Message(
                         'Hola, $name. Por ahora no tengo ofertas. Te aviso '
@@ -147,11 +161,13 @@ class _Offer extends StatelessWidget {
   const _Offer({
     required this.offer,
     required this.slot,
+    required this.address,
     required this.onReserve,
   });
 
   final AssistantOffer offer;
   final VisitSlot slot;
+  final Address address;
   final VoidCallback onReserve;
 
   @override
@@ -173,6 +189,7 @@ class _Offer extends StatelessWidget {
         ),
         Text(offer.detail, style: AppText.note),
         IconNote(slot.fullLabel, icon: AppIcons.clock, iconSize: 15),
+        IconNote(address.name, icon: AppIcons.pin, iconSize: 15),
         AppButton(label: 'Reservar', small: true, onPressed: onReserve),
       ],
     );
@@ -180,10 +197,15 @@ class _Offer extends StatelessWidget {
 }
 
 class _QuickReplies extends StatelessWidget {
-  const _QuickReplies({required this.offer, required this.onOtherDate});
+  const _QuickReplies({
+    required this.offer,
+    required this.onOtherDate,
+    required this.onOtherAddress,
+  });
 
   final AssistantOffer offer;
   final VoidCallback onOtherDate;
+  final VoidCallback onOtherAddress;
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +215,7 @@ class _QuickReplies extends StatelessWidget {
       runSpacing: 8,
       children: [
         _Reply('Ver otra fecha', onTap: onOtherDate),
+        _Reply('Cambiar dirección', onTap: onOtherAddress),
         if (offer.repeatLabel case final label?)
           _Reply(
             label,

@@ -21,8 +21,12 @@ abstract final class AppRoutes {
   static String technician(String id, String technicianId) =>
       '/solicitud/$id/tecnico/$technicianId';
   static String payment(String id) => '/solicitud/$id/pago';
-  static String rating(String id, {required int cashback}) =>
-      '/solicitud/$id/calificar?ganado=$cashback';
+
+  /// [cashback] solo al venir del pago; sin él se califica después.
+  static String rating(String id, {int? cashback}) => Uri(
+    path: '/solicitud/$id/calificar',
+    queryParameters: cashback == null ? null : {'ganado': '$cashback'},
+  ).toString();
   static String dispute(String id) => '/solicitud/$id/disputa';
 
   static const history = '/historial';

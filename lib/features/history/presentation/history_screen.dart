@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/utils/format.dart';
@@ -277,6 +279,11 @@ class _PaidCard extends StatelessWidget {
                     )
                   else
                     Text(meta, style: AppText.note),
+                  if (order.canRate)
+                    AppLink(
+                      'Calificar',
+                      onTap: () => context.push(AppRoutes.rating(order.id)),
+                    ),
                 ],
               ),
             ),

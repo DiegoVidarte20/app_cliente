@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:app_cliente/app.dart';
+import 'package:app_cliente/core/utils/clock.dart';
+import 'package:app_cliente/features/orders/presentation/orders_providers.dart';
 import 'package:app_cliente/features/request/data/photo_picker.dart';
 import 'package:app_cliente/features/request/domain/request_draft.dart';
 import 'package:app_cliente/features/request/presentation/request_providers.dart';
@@ -33,6 +35,8 @@ Future<void> startApp(
   WidgetTester tester, {
   Size size = const Size(390, 844),
   double textScale = 1,
+  DateTime? now,
+  bool simulateFailures = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -43,6 +47,11 @@ Future<void> startApp(
     ProviderScope(
       overrides: [
         photoPickerProvider.overrideWithValue(const FakePhotoPicker()),
+        // Los servicios de ejemplo son de 2026.
+        clockProvider.overrideWithValue(
+          () => now ?? DateTime(2026, 12, 28, 10),
+        ),
+        simulateFailuresProvider.overrideWithValue(simulateFailures),
       ],
       child: const ChambaApp(),
     ),

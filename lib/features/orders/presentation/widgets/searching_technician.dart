@@ -88,6 +88,11 @@ class SearchingTechnician extends StatelessWidget {
                           icon: AppIcons.clock,
                           iconSize: 15,
                         ),
+                        IconNote(
+                          order.address.name,
+                          icon: AppIcons.pin,
+                          iconSize: 15,
+                        ),
                       ],
                     ),
                     const NoticeBox(

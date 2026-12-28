@@ -97,7 +97,9 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
       await ref
           .read(authRepositoryProvider)
           .verifyCode(phone: widget.draft.phone, code: _code.text);
-      if (mounted) context.go(AppRoutes.home);
+      if (!mounted) return;
+      ref.read(sessionProvider.notifier).start();
+      context.go(AppRoutes.home);
     } on AuthException catch (e) {
       if (!mounted) return;
       _code.clear();

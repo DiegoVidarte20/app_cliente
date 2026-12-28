@@ -150,6 +150,10 @@ class ServiceScreen extends ConsumerWidget {
                                 '${order.title} · ${formatMoney(order.price)}',
                                 style: AppText.note,
                               ),
+                              IconNote(
+                                order.address.name,
+                                icon: AppIcons.pin,
+                              ),
                             ],
                           ),
                           for (final extra in order.extras)

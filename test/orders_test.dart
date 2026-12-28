@@ -7,6 +7,7 @@ import 'package:app_cliente/features/orders/presentation/offers_screen.dart';
 import 'package:app_cliente/features/orders/presentation/orders_screen.dart';
 import 'package:app_cliente/features/orders/presentation/payment_screen.dart';
 import 'package:app_cliente/features/orders/presentation/service_screen.dart';
+import 'package:app_cliente/features/profile/data/mock_profile.dart';
 import 'package:app_cliente/features/request/domain/service_category.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -184,6 +185,7 @@ void main() {
       category: ServiceCategory.gasfiteria,
       title: 'Fuga de agua · Baño',
       createdAt: DateTime.now().subtract(Order.offersWindow),
+      address: mockProfile.mainAddress,
       offers: offers,
     );
     Future<void> open(Order order) => tester.pumpWidget(

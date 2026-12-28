@@ -5,26 +5,33 @@ import '../theme/app_text.dart';
 import 'app_button.dart';
 
 /// Hoja inferior con el estilo de la app. Sube con el teclado.
-Future<T?> showAppSheet<T>(BuildContext context, WidgetBuilder builder) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      backgroundColor: AppColors.card,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-            child: builder(context),
-          ),
-        ),
+///
+/// Con [draggable] en falso no se cierra al arrastrarla: ese gesto no respeta
+/// PopScope.
+Future<T?> showAppSheet<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  bool draggable = true,
+}) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  useRootNavigator: true,
+  backgroundColor: AppColors.card,
+  enableDrag: draggable,
+  showDragHandle: draggable,
+  builder: (context) => Padding(
+    padding: EdgeInsets.only(
+      bottom: MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(18, draggable ? 0 : 22, 18, 16),
+        child: builder(context),
       ),
-    );
+    ),
+  ),
+);
 
 /// Pide confirmar algo que no se puede deshacer. Cerrar la hoja es un "no".
 Future<bool> showConfirmSheet(

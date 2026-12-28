@@ -15,6 +15,7 @@ import '../../../core/widgets/app_link.dart';
 import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/app_snack.dart';
 import '../../../core/widgets/app_tag.dart';
+import '../../../core/widgets/icon_note.dart';
 import '../../../core/widgets/initials_avatar.dart';
 import '../../../core/widgets/notice_box.dart';
 import '../../../core/widgets/rating_text.dart';
@@ -145,8 +146,10 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                         _OfferCard(
                           offer: offer,
                           arrival: _order.arrivalOf(offer),
-                          onChoose: () =>
-                              chooseOffer(context, ref, _order, offer),
+                          // Primero el técnico tiene que revisar el cambio.
+                          onChoose: offer.outdated
+                              ? null
+                              : () => chooseOffer(context, ref, _order, offer),
                           onProfile: () => context.push(
                             AppRoutes.technician(
                               _order.id,
@@ -237,6 +240,7 @@ class _RequestCard extends StatelessWidget {
                     '${order.photosLabel} · ${order.whenLabel}',
                     style: AppText.note,
                   ),
+                  IconNote(order.address.name, icon: AppIcons.pin),
                 ],
               ),
             ),
@@ -297,7 +301,9 @@ class _OfferCard extends StatelessWidget {
 
   final Offer offer;
   final String arrival;
-  final VoidCallback onChoose;
+
+  /// Null: todavía no se puede elegir.
+  final VoidCallback? onChoose;
   final VoidCallback onProfile;
 
   @override

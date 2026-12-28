@@ -82,6 +82,7 @@ void clearSession(WidgetRef ref) {
     ..invalidate(ordersProvider)
     ..invalidate(walletProvider)
     ..invalidate(notificationsProvider)
+    ..invalidate(sessionProvider)
     ..invalidate(loginDraftProvider)
     ..invalidate(profileProvider);
 }

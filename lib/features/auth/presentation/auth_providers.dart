@@ -13,6 +13,19 @@ final loginDraftProvider = NotifierProvider<LoginDraftNotifier, LoginDraft?>(
   LoginDraftNotifier.new,
 );
 
+/// Si ya se verificó el código. Sin sesión, el router solo deja ver el login.
+/// SIMULADO: vive en memoria, así que al cerrar la app hay que entrar otra vez.
+final sessionProvider = NotifierProvider<SessionNotifier, bool>(
+  SessionNotifier.new,
+);
+
+class SessionNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void start() => state = true;
+}
+
 class LoginDraftNotifier extends Notifier<LoginDraft?> {
   @override
   LoginDraft? build() => null;

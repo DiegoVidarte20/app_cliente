@@ -12,20 +12,25 @@ import '../../../core/widgets/app_bottom_action.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_chip.dart';
+import '../../../core/widgets/app_error_text.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_snack.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/app_toggles.dart';
 import '../../../core/widgets/initials_avatar.dart';
 import '../domain/order.dart';
+import '../domain/order_exception.dart';
 import 'orders_providers.dart';
 
 /// Figma: 18d · Califica al técnico
 class RatingScreen extends ConsumerStatefulWidget {
-  const RatingScreen({super.key, required this.order, required this.cashback});
+  const RatingScreen({super.key, required this.order, this.cashback});
 
   final Order order;
-  final int cashback;
+
+  /// Lo ganado con el pago que se acaba de hacer. Null: se califica después,
+  /// desde Mis solicitudes o Historial.
+  final int? cashback;
 
   @override
   ConsumerState<RatingScreen> createState() => _RatingScreenState();
@@ -44,6 +49,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen> {
   int _stars = 0;
   bool _sharePhotos = false;
   bool _sending = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -51,19 +57,34 @@ class _RatingScreenState extends ConsumerState<RatingScreen> {
     super.dispose();
   }
 
-  void _leave() => context.go(AppRoutes.requests);
+  /// Recién pagado va a Mis solicitudes; si no, vuelve a donde estaba.
+  void _leave() => widget.cashback == null && context.canPop()
+      ? context.pop()
+      : context.go(AppRoutes.requests);
 
   Future<void> _send() async {
-    setState(() => _sending = true);
-    await ref
-        .read(ordersProvider.notifier)
-        .rate(
-          widget.order.id,
-          stars: _stars,
-          tags: _selected,
-          comment: _comment.text.trim(),
-          sharePhotos: _sharePhotos,
-        );
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(ordersProvider.notifier)
+          .rate(
+            widget.order.id,
+            stars: _stars,
+            tags: _selected,
+            comment: _comment.text.trim(),
+            sharePhotos: _sharePhotos,
+          );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _error = orderErrorText(e);
+      });
+      return;
+    }
     if (!mounted) return;
     showAppSnack(context, '¡Gracias por calificar!');
     _leave();
@@ -78,7 +99,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen> {
       // Ya se pagó: atrás lleva a Mis solicitudes, no de vuelta al pago.
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _leave();
+        if (!didPop && !_sending) _leave();
       },
       child: Scaffold(
         body: Column(
@@ -103,10 +124,20 @@ class _RatingScreenState extends ConsumerState<RatingScreen> {
                         color: AppColors.success,
                       ),
                     ),
-                    Text('¡Pago recibido!', style: AppText.title(22)),
                     Text(
-                      'Boletas enviadas a tu correo · ganaste '
-                      '${formatMoney(widget.cashback)} en tu billetera',
+                      widget.cashback == null
+                          ? 'Califica tu servicio'
+                          : '¡Pago recibido!',
+                      textAlign: TextAlign.center,
+                      style: AppText.title(22),
+                    ),
+                    Text(
+                      switch (widget.cashback) {
+                        null => widget.order.title,
+                        final cashback =>
+                          'Boletas enviadas a tu correo · ganaste '
+                              '${formatMoney(cashback)} en tu billetera',
+                      },
                       textAlign: TextAlign.center,
                       style: AppText.note.copyWith(fontSize: 12.5),
                     ),
@@ -117,6 +148,7 @@ class _RatingScreenState extends ConsumerState<RatingScreen> {
             ),
             AppBottomAction(
               children: [
+                if (_error case final error?) AppErrorText(error),
                 AppButton(
                   label: 'Enviar calificación',
                   loading: _sending,

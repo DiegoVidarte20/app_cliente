@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../profile/data/mock_profile.dart';
 import '../../request/domain/request_draft.dart';
 import '../../request/domain/service_category.dart';
 import '../domain/order.dart';
@@ -25,6 +26,7 @@ List<Order> mockOrders() {
       category: ServiceCategory.gasfiteria,
       title: 'Fuga de agua · Baño',
       createdAt: created,
+      address: mockProfile.mainAddress,
       detail: 'Gotea por la llave de paso, el piso se moja cada noche.',
       // Un solo píxel gris: hace de foto mientras no haya una real.
       photos: [
@@ -75,6 +77,7 @@ List<Order> mockOrders() {
       category: ServiceCategory.limpieza,
       title: 'Limpieza de departamento',
       createdAt: DateTime(2026, 10, 31),
+      address: mockProfile.mainAddress,
       stage: OrderStage.closed,
       chosen: const Offer(
         technician: mockRosa,
@@ -92,6 +95,7 @@ List<Order> mockOrders() {
       category: ServiceCategory.cerrajeria,
       title: 'Cambio de chapa',
       createdAt: DateTime(2026, 10, 17),
+      address: mockProfile.mainAddress,
       stage: OrderStage.closed,
       chosen: const Offer(
         technician: mockLuis,
