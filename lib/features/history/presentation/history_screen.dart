@@ -60,15 +60,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       last: paid.firstOrNull,
                     ),
                     _Totals(ref.watch(spendingProvider)),
-                    const IconNote(
-                      'El 1 % de cada boleta electrónica con tu DNI (hasta '
-                      'S/ 700 por boleta) va a tu fondo de pensiones por la '
-                      'Ley 32123: lo aporta el Estado, no sale de tu pago. '
-                      'Todos los técnicos de CHAMBA emiten boletas '
-                      'electrónicas (Nuevo RUS), así que cada servicio suma.',
-                      iconSize: 16,
-                      spacing: 8,
-                    ),
+                    const _PensionNote(),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       clipBehavior: Clip.none,
@@ -248,6 +240,45 @@ class _Totals extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Resumen del aporte a la pensión. "Ver más" muestra el detalle.
+class _PensionNote extends StatefulWidget {
+  const _PensionNote();
+
+  @override
+  State<_PensionNote> createState() => _PensionNoteState();
+}
+
+class _PensionNoteState extends State<_PensionNote> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconNote(
+          _open
+              ? 'El 1 % de cada boleta electrónica con tu DNI (hasta '
+                    'S/ 700 por boleta) va a tu fondo de pensiones por la '
+                    'Ley 32123: lo aporta el Estado, no sale de tu pago. '
+                    'Todos los técnicos de CHAMBA emiten boletas '
+                    'electrónicas (Nuevo RUS), así que cada servicio suma.'
+              : 'El Estado aporta a tu pensión por tus boletas.',
+          iconSize: 16,
+          spacing: 8,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 24),
+          child: AppLink(
+            _open ? 'Ver menos' : 'Ver más',
+            onTap: () => setState(() => _open = !_open),
+          ),
+        ),
+      ],
     );
   }
 }

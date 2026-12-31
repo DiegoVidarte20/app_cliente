@@ -36,6 +36,15 @@ void main() {
     expect(find.text('Limpieza de departamento'), findsOneWidget);
   });
 
+  testWidgets('El detalle de la pensión se abre con Ver más', (tester) async {
+    await _open(tester, 'Historial');
+    expect(find.textContaining('Ley 32123'), findsNothing);
+    await tapText(tester, 'Ver más');
+    expect(find.textContaining('Ley 32123'), findsOneWidget);
+    await tapText(tester, 'Ver menos');
+    expect(find.textContaining('Ley 32123'), findsNothing);
+  });
+
   testWidgets('El apodo cambia el saludo de Inicio', (tester) async {
     await _open(tester, 'Perfil');
     await tapText(tester, 'Editar');
