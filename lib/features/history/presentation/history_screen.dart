@@ -11,12 +11,16 @@ import '../../../core/widgets/app_chip.dart';
 import '../../../core/widgets/app_header.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_link.dart';
+import '../../../core/widgets/app_list.dart';
 import '../../../core/widgets/app_snack.dart';
+import '../../../core/widgets/icon_note.dart';
 import '../../../core/widgets/rating_text.dart';
 import '../../orders/domain/order.dart';
+import '../../orders/domain/payment.dart';
 import '../../orders/domain/wallet.dart';
 import '../../orders/presentation/orders_providers.dart';
 import '../../request/domain/service_category.dart';
+import '../../request/presentation/widgets/category_grid.dart';
 import 'history_providers.dart';
 
 /// Figma: 20 · Mis gastos (Historial)
@@ -56,13 +60,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       last: paid.firstOrNull,
                     ),
                     _Totals(ref.watch(spendingProvider)),
-                    Text(
+                    const IconNote(
                       'El 1 % de cada boleta electrónica con tu DNI (hasta '
                       'S/ 700 por boleta) va a tu fondo de pensiones por la '
                       'Ley 32123: lo aporta el Estado, no sale de tu pago. '
                       'Todos los técnicos de CHAMBA emiten boletas '
                       'electrónicas (Nuevo RUS), así que cada servicio suma.',
-                      style: AppText.note,
+                      iconSize: 16,
+                      spacing: 8,
                     ),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -73,6 +78,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           for (final category in [null, ...categories])
                             AppChip(
                               category?.label ?? 'Todos',
+                              icon: category?.icon ?? AppIcons.list,
                               selected: category == _category,
                               onTap: () => setState(() => _category = category),
                             ),
@@ -124,7 +130,13 @@ class _WalletCard extends StatelessWidget {
       spacing: 4,
       children: [
         Row(
+          spacing: 6,
           children: [
+            const AppIcon(
+              AppIcons.wallet,
+              size: 16,
+              color: AppColors.onBrandSoft,
+            ),
             Expanded(
               child: Text(
                 'BILLETERA CHAMBA',
@@ -174,16 +186,19 @@ class _Totals extends StatelessWidget {
         spacing: 8,
         children: [
           _box(
+            AppIcons.clock,
             'Este mes',
             formatSoles(spending.month),
             _services(spending.monthCount),
           ),
           _box(
+            AppIcons.factura,
             'Este año',
             formatSoles(spending.year),
             _services(spending.yearCount),
           ),
           _box(
+            AppIcons.shield,
             'A tu pensión',
             formatMoney(spending.pension),
             'este año',
@@ -195,6 +210,7 @@ class _Totals extends StatelessWidget {
   }
 
   Widget _box(
+    AppIcons icon,
     String label,
     String value,
     String detail, {
@@ -219,6 +235,7 @@ class _Totals extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 2,
           children: [
+            AppIcon(icon, size: 18, color: soft.color!),
             Text(label, style: soft),
             Text(
               value,
@@ -245,23 +262,20 @@ class _PaidCard extends StatelessWidget {
     final offer = order.chosen!;
     final receipts = order.breakdown();
     final wallet = order.price - order.paid!;
-    final meta = [
-      offer.technician.name,
-      formatDay(order.closedAt!),
-      ?order.paymentLabel,
-    ].join(' · ');
 
     return AppCard(
       spacing: 8,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 10,
           children: [
+            AppIconBox(order.category.icon),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
+              // Si no entran juntos (letra grande), el monto baja.
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
                 children: [
                   Text(
                     order.title,
@@ -271,32 +285,68 @@ class _PaidCard extends StatelessWidget {
                       height: 1.4,
                     ),
                   ),
-                  if (order.stars case final stars?)
-                    RatingText(
-                      '$stars',
-                      before: '$meta · ',
-                      style: AppText.note,
-                    )
-                  else
-                    Text(meta, style: AppText.note),
-                  if (order.canRate)
-                    AppLink(
-                      'Calificar',
-                      onTap: () => context.push(AppRoutes.rating(order.id)),
-                    ),
+                  Text(formatMoney(order.paid!), style: AppText.title(15)),
                 ],
               ),
             ),
-            Text(formatMoney(order.paid!), style: AppText.title(15)),
           ],
         ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            _Meta(AppIcons.user, offer.technician.name),
+            _Meta(AppIcons.clock, formatDay(order.closedAt!)),
+            if (order.paymentLabel case final label?)
+              _Meta(
+                label == PaymentMethod.card.label
+                    ? AppIcons.tarjeta
+                    : AppIcons.celular,
+                label,
+              ),
+            if (order.stars case final stars?)
+              RatingText('$stars', style: AppText.note),
+          ],
+        ),
+        if (order.canRate)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppLink(
+              'Calificar',
+              onTap: () => context.push(AppRoutes.rating(order.id)),
+            ),
+          ),
         if (wallet > 0)
-          Text(
+          _Meta(
+            AppIcons.wallet,
             'Usaste ${formatMoney(wallet)} de tu billetera',
-            style: AppText.note.copyWith(color: AppColors.success),
+            color: AppColors.success,
           ),
         _Receipt('Boleta técnico', receipts.labor),
         _Receipt('Boleta CHAMBA', receipts.fee),
+      ],
+    );
+  }
+}
+
+/// Dato corto con su ícono delante.
+class _Meta extends StatelessWidget {
+  const _Meta(this.icon, this.text, {this.color = AppColors.textSecondary});
+
+  final AppIcons icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        AppIcon(icon, size: 13, color: color),
+        Flexible(
+          child: Text(text, style: AppText.note.copyWith(color: color)),
+        ),
       ],
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import 'app_icon.dart';
 
 /// Pastilla para filtrar, elegir o responder rápido.
 class AppChip extends StatelessWidget {
@@ -11,6 +12,7 @@ class AppChip extends StatelessWidget {
     required this.onTap,
     this.selected,
     this.small = false,
+    this.icon,
   });
 
   final String label;
@@ -20,9 +22,17 @@ class AppChip extends StatelessWidget {
   final bool? selected;
   final bool small;
 
+  /// Ícono delante del texto.
+  final AppIcons? icon;
+
   @override
   Widget build(BuildContext context) {
     final on = selected ?? false;
+    final color = on ? AppColors.onBrand : AppColors.text;
+    final text = Text(
+      label,
+      style: AppText.body(13, weight: FontWeight.w600, color: color),
+    );
 
     return Semantics(
       button: true,
@@ -43,14 +53,16 @@ class AppChip extends StatelessWidget {
               horizontal: 14.5,
               vertical: small ? 7 : 10,
             ),
-            child: Text(
-              label,
-              style: AppText.body(
-                13,
-                weight: FontWeight.w600,
-                color: on ? AppColors.onBrand : AppColors.text,
-              ),
-            ),
+            child: icon == null
+                ? text
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      AppIcon(icon!, size: 16, color: color),
+                      Flexible(child: text),
+                    ],
+                  ),
           ),
         ),
       ),
